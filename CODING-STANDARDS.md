@@ -144,36 +144,36 @@
 - **Analyzers:** .NET analyzers + SonarAnalyzer + Meziantou + Roslynator; warnings are errors.
   Legacy project not ready? Add `<StrictBuild>false</StrictBuild>` to its `.csproj`
   (security, null and banned-API rules stay errors).
-- **Pinned toolchain:** `global.json` (.NET 10 LTS), `.nvmrc`, `.terraform-version`,
-  `Directory.Packages.props` + `packages.lock.json`, `package-lock.json`, `.config/dotnet-tools.json`.
-  CI restores in locked mode. Renovate opens weekly update PRs (`renovate.json`).
-- **Git hooks** (`.githooks/`, auto-installed on first build or by `tools/bootstrap.ps1`):
-  - `pre-commit` — blocks commits to main, secrets, debug code; formats/lints staged C#, JS, SQL, TF.
-  - `commit-msg` — `type(scope): summary #WorkItem`; auto-adds work item ID from branch name.
-  - `pre-push` — runs `tools/pr-check.sh --no-ai` (build, tests, all strict checks); blocks pushes to main. `PR_AI_REVIEW=1 git push` adds the AI review.
-  - `post-merge` / `post-checkout` / `post-commit` — auto `dotnet restore` / `npm ci`; warns about DB migrations & Terraform changes; refreshes the AI code graph.
+- **Pinned toolchain:** `global.json` (.NET 10 LTS), `.terraform-version`, `.config/dotnet-tools.json`,
+  `Directory.Packages.props` + `packages.lock.json`. CI restores in locked mode.
+  Renovate opens weekly update PRs (`renovate.json`).
+- **Git hooks** (Husky.Net from NuGet, auto-installed on first build; every task is a `dotnet` command):
+  - `pre-commit`: blocks commits to main, secrets, debug output, local settings/state files; checks staged C# formatting.
+  - `commit-msg`: `type(scope): summary #WorkItem`; adds the work item ID from the branch name.
+  - `pre-push`: build, unit tests, then the full `PrCheck`; blocks pushes to protected branches.
+  - `post-merge` / `post-checkout`: `dotnet restore`; warns about DB migrations, Terraform and tooling changes.
 - **Branch naming**: `feature/<workItemId>-short-name`, `bugfix/...`, `hotfix/...`.
 - **Azure DevOps pipeline** (`azure-pipelines.yml`) + **branch policies** on `main`: reviewers, linked work items, comment resolution, build validation.
-  - Validate stage: build, analyzers, tests, 80% coverage gate, lint SQL/JS/TF, security & secret scans.
-  - Plan stage: `terraform plan` published as artifact. Apply stage: main only, after manual approval.
-- **Static analysis**: .NET analyzers (built in), optionally SonarQube/SonarCloud for a dashboard.
-- **Dependencies**: Dependabot/Renovate for updates; `dotnet list package --vulnerable` and `npm audit` in CI.
-- **AI-generated code**: review it like a junior's PR — it must pass every rule above.
+  - Validate stage: checker selftest, build, analyzers, tests, coverage gates, mutation testing, SQL/JS/TF checks, Microsoft Security DevOps scan, secret scan, `PrCheck`.
+  - Plan stage: `terraform plan` published as an artifact. Apply stage: main only, after manual approval.
+- **Dependencies**: Renovate for updates; NuGet audit on every restore; `dotnet list package --vulnerable` in CI.
+- **AI-generated code**: review it like a junior's PR. It must pass every rule above.
 
 ### Pre-PR self-check (zero-comment PRs)
 
-Run before every PR: `./tools/pr-check.sh --fix` (deterministic part also runs on every `git push`).
-It compares your branch with `main` and fails on:
-
-- build/test/lint failures, formatting, spelling (cspell), markdown lint, broken doc links
-- TODO/FIXME, debug output, commented-out code, warning suppressions
-- risky logic: null-forgiving `!`, `.First()`, `.Result`/`.Wait()`, `async void`, empty/general catch, SQL string building, `SELECT *`, `Html.Raw`, jQuery `.html(var)`, missing anti-forgery, secrets
-- changed code without tests
-- **docs drift**: new config keys / env vars / endpoints / DB changes / Terraform variables not in any `.md`; stale terraform-docs README; CHANGELOG not updated
-- comments next to changed code that may now be stale
-- PR size > 400 lines, commit format, missing work item
-Then (only if everything above is clean) an **AI deep review** of your diff (logic, edge cases, which `.md` files need what text) using
-`tools/pr-review-prompt.md` — see `docs/AI-USAGE.md` for how tokens are kept low. Open the PR only when the report says **0 must-fix** and `VERDICT: READY`.
+1. Run `dotnet run --file tools/PrCheck.cs` (it also runs on every `git push`). It compares your
+   branch with `main` and fails on:
+   - TODO/FIXME, debug output, commented-out code, warning suppressions, secrets
+   - risky logic: null-forgiving `!`, `.First()`, `.Result`/`.Wait()`, `async void`, empty/general catch,
+     SQL string building, `SELECT *`, `Html.Raw`, jQuery `.html(var)`, missing anti-forgery
+   - changed code without tests
+   - **docs drift**: new config keys / env vars / endpoints / DB changes / Terraform variables not in
+     any `.md`; Terraform variables without description; CHANGELOG not updated; broken doc links
+   - comments above changed code that may now be stale
+   - PR size over 400 lines, commit format, missing work item
+2. Ask Copilot **"review my changes"**. The `pr-self-review` skill reviews logic, edge cases,
+   comments and docs on the trimmed diff only (see `docs/AI-USAGE.md`).
+3. Open the PR when the report says **0 must-fix** and the review says `VERDICT: READY`.
 
 ---
 

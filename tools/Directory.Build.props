@@ -1,0 +1,2 @@
+<!-- Stops the repo-wide strict settings (analyzers, central packages) applying to tools/PrCheck.cs. -->
+<Project />

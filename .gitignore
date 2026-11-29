@@ -24,5 +24,8 @@ crash.log
 appsettings.Development.json
 appsettings.Local.json
 
-# AI context (rebuilt locally; do not commit)
-graphify-out/cache/
+# Husky.Net runtime files (created by `dotnet husky install`)
+.husky/_/
+
+# Optional local AI code graph
+graphify-out/

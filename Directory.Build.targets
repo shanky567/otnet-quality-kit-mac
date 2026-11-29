@@ -9,15 +9,20 @@
   <PropertyGroup Condition="'$(StrictBuild)' == 'false'">
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>
-    <!-- Security + banned APIs stay errors even in relaxed mode -->
+    <!-- Security, null and banned-API rules stay errors even in relaxed mode -->
     <WarningsAsErrors>$(WarningsAsErrors);RS0030;CA2100;CA3001;CA3002;CA3003;CA5350;CA5351;CS8602;CS8603;CS8604</WarningsAsErrors>
   </PropertyGroup>
 
-  <!-- Auto-install the Git hooks for every developer on first local build -->
+  <!--
+    Git hooks install themselves on a developer's first local build (Husky.Net, from NuGet).
+    Skipped in CI and when HUSKY=0 (e.g. if your IT policy disallows git hooks).
+  -->
   <Target Name="InstallGitHooks"
           BeforeTargets="Restore;CollectPackageReferences"
-          Condition="'$(ContinuousIntegrationBuild)' != 'true' AND Exists('$(MSBuildThisFileDirectory).githooks')">
-    <Exec Command="git config core.hooksPath .githooks"
+          Condition="'$(ContinuousIntegrationBuild)' != 'true' AND '$(HUSKY)' != '0' AND Exists('$(MSBuildThisFileDirectory).husky/task-runner.json')"
+          Inputs="$(MSBuildThisFileDirectory).config/dotnet-tools.json"
+          Outputs="$(MSBuildThisFileDirectory).husky/_/husky.sh">
+    <Exec Command="dotnet tool restore &amp;&amp; dotnet husky install"
           WorkingDirectory="$(MSBuildThisFileDirectory)"
           ContinueOnError="true"
           StandardOutputImportance="low" />

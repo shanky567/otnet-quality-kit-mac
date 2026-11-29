@@ -1,23 +1,23 @@
-# dotnet-quality-kit (macOS edition)
+# dotnet-quality-kit
 
-A layered quality system for **C# / ASP.NET Core MVC (.NET 10), SQL Server, JavaScript/jQuery and
-Terraform** on **Azure DevOps**: strict compiler and analyzers, banned APIs, Git hooks, a strict
-pre-PR self-review, new-code coverage and mutation-testing gates, pinned toolchain, automatic
-dependency updates, and low-token AI review.
+A layered quality system for **C# / ASP.NET Core MVC (.NET 10), SQL Server, JavaScript/jQuery
+and Terraform** on **Azure DevOps**. Works the same on **Windows and macOS**, and is safe for
+locked-down office laptops: no installers, no custom shell scripts, only the .NET SDK,
+NuGet packages and markdown.
 
-- **Developer machine:** Terminal (zsh/bash) + Homebrew
-- **Set up:** `bash tools/bootstrap.sh`
-- **Windows developers:** use the `dotnet-quality-kit-windows` edition. Both editions contain the same rules and
-  checks, so a repo set up with either works for the whole team.
+- Strict compiler, analyzers and banned APIs on every build
+- Git pre/post hooks via Husky.Net, running one C# checker (`tools/PrCheck.cs`)
+- AI workflows as markdown: `AGENTS.md`, Copilot skills, a read-only reviewer agent
+- Azure DevOps gate: coverage on new code, mutation testing, security scans, Terraform plan approval
 
 ## Start here
 
 1. [SETUP.md](SETUP.md): install into your repositories and Azure DevOps
 2. [CODING-STANDARDS.md](CODING-STANDARDS.md): the rules for humans
-3. [docs/AI-USAGE.md](docs/AI-USAGE.md): getting good AI help with fewer tokens
+3. [docs/AI-USAGE.md](docs/AI-USAGE.md): good AI help with fewer tokens
 
-## Verify the kit
+## Verify
 
 ```bash
-bash tools/selftest.sh
+dotnet run --file tools/PrCheck.cs -- selftest
 ```

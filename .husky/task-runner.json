@@ -1,0 +1,60 @@
+{
+  "$schema": "https://alirezanet.github.io/Husky.Net/schema.json",
+  "tasks": [
+    {
+      "name": "guard-staged",
+      "group": "pre-commit",
+      "command": "dotnet",
+      "args": ["run", "--file", "tools/PrCheck.cs", "--", "pre-commit"]
+    },
+    {
+      "name": "format-staged-csharp",
+      "group": "pre-commit",
+      "command": "dotnet",
+      "args": ["format", "--verify-no-changes", "--include", "${staged}"],
+      "include": ["**/*.cs"]
+    },
+    {
+      "name": "commit-message",
+      "group": "commit-msg",
+      "command": "dotnet",
+      "args": ["run", "--file", "tools/PrCheck.cs", "--", "commit-msg", "${args}"]
+    },
+    {
+      "name": "build",
+      "group": "pre-push",
+      "command": "dotnet",
+      "args": ["build", "--nologo", "-v", "q"]
+    },
+    {
+      "name": "unit-tests",
+      "group": "pre-push",
+      "command": "dotnet",
+      "args": ["test", "--no-build", "--nologo", "-v", "q", "--filter", "Category!=Integration"]
+    },
+    {
+      "name": "pr-self-check",
+      "group": "pre-push",
+      "command": "dotnet",
+      "args": ["run", "--file", "tools/PrCheck.cs", "--", "pre-push"]
+    },
+    {
+      "name": "restore-after-pull",
+      "group": "post-merge",
+      "command": "dotnet",
+      "args": ["restore", "--nologo", "-v", "q"]
+    },
+    {
+      "name": "warn-after-pull",
+      "group": "post-merge",
+      "command": "dotnet",
+      "args": ["run", "--file", "tools/PrCheck.cs", "--", "post-merge"]
+    },
+    {
+      "name": "restore-after-checkout",
+      "group": "post-checkout",
+      "command": "dotnet",
+      "args": ["restore", "--nologo", "-v", "q"]
+    }
+  ]
+}

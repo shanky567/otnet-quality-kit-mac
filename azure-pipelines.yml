@@ -10,7 +10,11 @@
 #
 # Library → Variable group "infra-secrets" (link to Key Vault): ARM_CLIENT_ID, ARM_TENANT_ID,
 #   ARM_SUBSCRIPTION_ID (+ ARM_CLIENT_SECRET, or better: workload identity service connection).
-# Extensions (optional): "Mutation Report Publisher" (Stryker HTML in build summary).
+# Extensions (org admin installs once, all from Microsoft):
+#   - "Microsoft Security DevOps" (MicrosoftSecurityDevOps@1): IaC + JS security scanning
+#   - Optional: GitHub Secret Protection for Azure DevOps (Repo settings → Advanced Security →
+#     "Block secrets on push") — blocks secrets server-side; then set useGitleaks: false below.
+# Nothing in this file runs on developer laptops.
 
 trigger:
   branches: { include: [main] }
@@ -36,6 +40,7 @@ variables:
   newCodeCoverageMin: 90   # lines changed in THIS PR
   isScheduled: $[eq(variables['Build.Reason'], 'Schedule')]
   isPR: $[eq(variables['Build.Reason'], 'PullRequest')]
+  useGitleaks: true        # set false once GitHub Secret Protection push protection is on
 
 stages:
   # ===========================================================================
@@ -45,12 +50,14 @@ stages:
     jobs:
       # ----- The quality system checks itself first (hooks, scripts, configs) -----
       - job: selftest
-        displayName: Self-test quality tooling
+        displayName: Self-test the quality checker
         pool: { vmImage: ubuntu-latest }
         timeoutInMinutes: 10
         steps:
-          - script: bash tools/selftest.sh
-            displayName: Run tools/selftest.sh
+          - task: UseDotNet@2
+            inputs: { useGlobalJson: true }
+          - script: dotnet run --file tools/PrCheck.cs -- selftest
+            displayName: PrCheck selftest
 
       - job: dotnet
         displayName: C# — build, analyzers, tests, coverage
@@ -141,24 +148,20 @@ stages:
             displayName: Vulnerable packages
 
       - job: javascript
-        displayName: JS — lint, format, spelling, tests
+        displayName: JS — lint & tests (only if the repo has package.json)
         pool: { vmImage: ubuntu-latest }
         timeoutInMinutes: 15
         steps:
           - task: NodeTool@0
-            inputs: { versionSource: fromFile, versionFilePath: .nvmrc }
-          - task: Cache@2
-            inputs:
-              key: 'npm | "$(Agent.OS)" | package-lock.json'
-              path: $(npm_config_cache)
-          - script: npm ci --no-audit --no-fund
-            retryCountOnTaskFailure: 2
-          - script: npm run lint
-          - script: npm run format:check
-          - script: npm run spell
-          - script: npm run md
-          - script: npm test
-          - script: npm audit --audit-level=high --omit=dev
+            inputs: { versionSpec: "24.x" }
+          - script: |
+              if [ ! -f package.json ]; then echo "No package.json — JS is covered by the security scan and PrCheck."; exit 0; fi
+              npm ci --no-audit --no-fund
+              npx --no-install eslint . --max-warnings=0
+              npm test --if-present
+              npm audit --audit-level=high --omit=dev
+            displayName: npm lint/test (server-side only)
+            retryCountOnTaskFailure: 1
 
       - job: sql
         displayName: SQL lint
@@ -167,21 +170,20 @@ stages:
         steps:
           - task: UsePythonVersion@0
             inputs: { versionSpec: "3.12" }
-          - script: pip install --quiet -r requirements-dev.txt && sqlfluff lint .
+          - script: pip install --quiet sqlfluff && if git ls-files "*.sql" | grep -q .; then sqlfluff lint .; else echo "No .sql files"; fi
             retryCountOnTaskFailure: 1
 
       - job: terraform
-        displayName: Terraform — fmt, validate, lint, test, security
+        displayName: Terraform — fmt, validate, test
         pool: { vmImage: ubuntu-latest }
         timeoutInMinutes: 20
         steps:
           - script: |
               set -e
               TF_VERSION=$(cat .terraform-version)
-              curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip" -o tf.zip
+              curl -fsSLo tf.zip "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip"
               unzip -oq tf.zip -d "$(Agent.ToolsDirectory)/tf" && echo "##vso[task.prependpath]$(Agent.ToolsDirectory)/tf"
-              curl -fsSL https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
-            displayName: Install pinned Terraform (.terraform-version) + tflint
+            displayName: Pinned Terraform from releases.hashicorp.com (.terraform-version)
             retryCountOnTaskFailure: 2
           - script: |
               set -e
@@ -189,17 +191,25 @@ stages:
               terraform fmt -check -recursive
               terraform init -backend=false -input=false
               terraform validate
-              tflint --init && tflint --recursive
               if ls tests/*.tftest.hcl >/dev/null 2>&1; then terraform test; fi
             workingDirectory: $(tfDir)
-            displayName: fmt / validate / tflint / terraform test
-          - script: docker run --rm -v "$(pwd):/src" aquasec/trivy:latest config --exit-code 1 --severity HIGH,CRITICAL /src
-            workingDirectory: $(tfDir)
-            displayName: Trivy IaC security scan
-            retryCountOnTaskFailure: 1
+            displayName: fmt / validate / terraform test
+
+      - job: security
+        displayName: Security scan — Terraform, JS (Microsoft Security DevOps)
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 20
+        steps:
+          - task: MicrosoftSecurityDevOps@1
+            displayName: Microsoft Security DevOps
+            inputs:
+              tools: 'checkov,terrascan,trivy,eslint'
+              break: true
+              publish: true
 
       - job: secrets
         displayName: Secret scan (full history)
+        condition: eq(variables.useGitleaks, true)
         pool: { vmImage: ubuntu-latest }
         timeoutInMinutes: 10
         steps:
@@ -216,10 +226,16 @@ stages:
         steps:
           - checkout: self
             fetchDepth: 0
+          - task: UseDotNet@2
+            inputs: { useGlobalJson: true }
           - script: |
-              git fetch origin "$(System.PullRequest.TargetBranch)" --quiet
-              BASE="origin/${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}" SKIP_BUILD=1 bash tools/pr-check.sh --no-ai
-            displayName: tools/pr-check.sh (deterministic part)
+              TARGET="${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}"
+              git fetch origin "$TARGET" --quiet
+              dotnet run --file tools/PrCheck.cs -- pr --base "origin/$TARGET"
+            displayName: PrCheck (same checks developers run locally)
+          - publish: .pr-check/report.md
+            artifact: pr-check-report
+            condition: always()
 
   # ===========================================================================
   # STAGE 2 — Weekly deep run (full mutation testing over everything)

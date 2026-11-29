@@ -1,0 +1,6 @@
+<!-- tools/PrCheck.cs uses no NuGet packages; opt out of central package management here. -->
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

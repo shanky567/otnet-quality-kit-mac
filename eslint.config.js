@@ -1,5 +1,6 @@
 // eslint.config.js — ESLint 9 "flat config" for browser JS + jQuery
-// Install: npm i -D eslint @eslint/js globals prettier eslint-config-prettier
+// Optional — only for repos that already use npm. Runs in the pipeline; nothing to install on laptops.
+// npm i -D eslint @eslint/js globals eslint-config-prettier
 import js from "@eslint/js";
 import globals from "globals";
 import prettier from "eslint-config-prettier";

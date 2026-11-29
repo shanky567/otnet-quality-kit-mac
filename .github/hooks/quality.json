@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "dotnet run --file tools/PrCheck.cs -- agent-guard",
+        "powershell": "dotnet run --file tools/PrCheck.cs -- agent-guard",
+        "timeoutSec": 30
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "dotnet build --nologo -v q",
+        "powershell": "dotnet build --nologo -v q",
+        "timeoutSec": 300
+      }
+    ]
+  }
+}

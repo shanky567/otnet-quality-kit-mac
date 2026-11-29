@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-# POST-COMMIT: keep the AI code graph fresh so assistants query it instead of re-reading files.
-source "$(dirname "$0")/_common.sh"
-refresh_graph
-exit 0
