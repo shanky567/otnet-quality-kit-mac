@@ -1,0 +1,12 @@
+{
+  "stryker-config": {
+    "reporters": ["html", "progress", "cleartext", "markdown"],
+    "thresholds": { "high": 80, "low": 65, "break": 60 },
+    "mutation-level": "Standard",
+    "coverage-analysis": "perTest",
+    "ignore-mutations": ["string"],
+    "ignore-methods": ["*Log*", "ToString"],
+    "mutate": ["!**/Migrations/**/*.cs", "!**/*.Designer.cs", "!**/Program.cs"],
+    "concurrency": 4
+  }
+}

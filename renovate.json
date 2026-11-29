@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Keeps every pinned version fresh via small, reviewed PRs (future-proofing).",
+  "extends": ["config:recommended", ":semanticCommitTypeAll(chore)", ":dependencyDashboard"],
+  "timezone": "Asia/Kolkata",
+  "schedule": ["before 9am on monday"],
+  "prConcurrentLimit": 5,
+  "minimumReleaseAge": "7 days",
+  "lockFileMaintenance": { "enabled": true, "schedule": ["before 9am on the first day of the month"] },
+  "packageRules": [
+    { "matchUpdateTypes": ["patch"], "matchCurrentVersion": "!/^0/", "groupName": "all patch updates" },
+    { "matchManagers": ["nuget"], "matchPackageNames": ["/Analyzer/", "/Roslynator/"], "groupName": "C# analyzers" },
+    { "matchManagers": ["npm"], "matchDepTypes": ["devDependencies"], "groupName": "JS dev tooling" },
+    { "matchManagers": ["terraform"], "groupName": "Terraform providers", "minimumReleaseAge": "14 days" },
+    { "matchDepNames": ["dotnet-sdk"], "matchUpdateTypes": ["major"], "enabled": false,
+      "description": "Major .NET upgrades are planned work, not bot PRs" }
+  ],
+  "vulnerabilityAlerts": { "enabled": true, "minimumReleaseAge": null, "labels": ["security"] }
+}

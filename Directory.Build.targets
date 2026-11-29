@@ -1,0 +1,25 @@
+<!--
+  Directory.Build.targets — evaluated AFTER each .csproj, so per-project switches work here.
+-->
+<Project>
+  <!--
+    Gradual adoption for legacy projects: put  <StrictBuild>false</StrictBuild>  in a .csproj
+    to keep warnings visible but non-blocking while you clean it up. New projects stay strict.
+  -->
+  <PropertyGroup Condition="'$(StrictBuild)' == 'false'">
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>
+    <!-- Security + banned APIs stay errors even in relaxed mode -->
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030;CA2100;CA3001;CA3002;CA3003;CA5350;CA5351;CS8602;CS8603;CS8604</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Auto-install the Git hooks for every developer on first local build -->
+  <Target Name="InstallGitHooks"
+          BeforeTargets="Restore;CollectPackageReferences"
+          Condition="'$(ContinuousIntegrationBuild)' != 'true' AND Exists('$(MSBuildThisFileDirectory).githooks')">
+    <Exec Command="git config core.hooksPath .githooks"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ContinueOnError="true"
+          StandardOutputImportance="low" />
+  </Target>
+</Project>

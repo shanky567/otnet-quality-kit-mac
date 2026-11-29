@@ -1,0 +1,28 @@
+# .sqlfluff — SQL linter/formatter (pip install sqlfluff)
+# Dialect set to T-SQL (SQL Server). Change to postgres / mysql if needed.
+[sqlfluff]
+dialect = tsql
+templater = raw
+max_line_length = 120
+# Rules: core set + extras that catch real problems
+rules = core, AM04, ST06, RF02, RF03
+exclude_rules = LT05   # long lines are only warned via max_line_length
+
+[sqlfluff:indentation]
+indent_unit = space
+tab_space_size = 4
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = upper          # SELECT, FROM, WHERE
+
+[sqlfluff:rules:capitalisation.identifiers]
+extended_capitalisation_policy = pascal # CustomerId, OrderDate
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = upper
+
+[sqlfluff:rules:aliasing.table]
+aliasing = explicit                    # FROM Orders AS o
+
+[sqlfluff:rules:ambiguous.column_count]
+# AM04: flags SELECT * — always list columns explicitly

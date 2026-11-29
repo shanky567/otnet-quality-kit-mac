@@ -1,0 +1,84 @@
+# Root .editorconfig — shared by Visual Studio, Rider, VS Code
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{js,json,yml,yaml,css,html,cshtml}]
+indent_size = 2
+
+[*.{tf,tfvars,hcl}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+# ============================================================
+# C#
+# ============================================================
+[*.cs]
+
+# ---- Readability ----
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_prefer_braces = true:warning
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+csharp_style_prefer_switch_expression = true:suggestion
+csharp_style_prefer_pattern_matching = true:suggestion
+dotnet_style_prefer_conditional_expression_over_return = false:silent
+dotnet_sort_system_directives_first = true
+
+# ---- Null safety ----
+dotnet_style_coalesce_expression = true:warning          # a ?? b
+dotnet_style_null_propagation = true:warning             # a?.b
+csharp_style_prefer_null_check_over_type_check = true:warning
+csharp_style_throw_expression = true:suggestion
+dotnet_diagnostic.CS8600.severity = error   # converting null to non-nullable
+dotnet_diagnostic.CS8602.severity = error   # dereference of possibly null
+dotnet_diagnostic.CS8603.severity = error   # possible null return
+dotnet_diagnostic.CS8604.severity = error   # possible null argument
+dotnet_diagnostic.CS8618.severity = error   # non-nullable field not initialised
+
+# ---- Correctness / quality ----
+dotnet_diagnostic.CA1062.severity = warning  # validate public method arguments
+dotnet_diagnostic.CA2007.severity = none     # ConfigureAwait — not needed in ASP.NET Core
+dotnet_diagnostic.CA1031.severity = warning  # don't catch general Exception
+dotnet_diagnostic.CA2100.severity = error    # SQL injection: review SQL queries
+dotnet_diagnostic.CA1848.severity = suggestion # use LoggerMessage delegates
+dotnet_diagnostic.IDE0005.severity = warning # remove unused usings
+dotnet_diagnostic.IDE0051.severity = warning # unused private members
+dotnet_diagnostic.IDE0060.severity = warning # unused parameters
+
+# ---- Naming ----
+dotnet_naming_rule.interfaces_start_with_i.symbols  = interfaces
+dotnet_naming_rule.interfaces_start_with_i.style    = prefix_i
+dotnet_naming_rule.interfaces_start_with_i.severity = warning
+dotnet_naming_symbols.interfaces.applicable_kinds   = interface
+dotnet_naming_style.prefix_i.required_prefix        = I
+dotnet_naming_style.prefix_i.capitalization         = pascal_case
+
+dotnet_naming_rule.private_fields_underscore.symbols  = private_fields
+dotnet_naming_rule.private_fields_underscore.style    = underscore_camel
+dotnet_naming_rule.private_fields_underscore.severity = warning
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.underscore_camel.required_prefix  = _
+dotnet_naming_style.underscore_camel.capitalization   = camel_case
+
+dotnet_naming_rule.async_suffix.symbols  = async_methods
+dotnet_naming_rule.async_suffix.style    = ends_with_async
+dotnet_naming_rule.async_suffix.severity = suggestion
+dotnet_naming_symbols.async_methods.applicable_kinds = method
+dotnet_naming_symbols.async_methods.required_modifiers = async
+dotnet_naming_style.ends_with_async.required_suffix = Async
+dotnet_naming_style.ends_with_async.capitalization  = pascal_case
+
+# Test projects: relax a few rules
+[**/*Tests/**.cs]
+dotnet_diagnostic.CA1062.severity = none
+dotnet_diagnostic.CA1707.severity = none   # allow Method_State_Expected names

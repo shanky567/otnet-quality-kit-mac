@@ -1,0 +1,29 @@
+# Renovate bot for Azure DevOps — create a pipeline from this file (Pipelines → New → existing YAML).
+# Needs: "Project Collection Build Service" with Contribute, Contribute to PRs, Create branch on the repo.
+# Optional variable GITHUB_COM_TOKEN (read-only PAT) avoids GitHub rate limits when fetching changelogs.
+schedules:
+  - cron: "0 1 * * 1"        # Mondays 01:00 UTC
+    displayName: Weekly dependency updates
+    branches: { include: [main] }
+    always: true
+
+trigger: none
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: none
+  - task: NodeTool@0
+    inputs: { versionSpec: "24.x" }
+  - script: npx --yes renovate
+    displayName: Run Renovate
+    timeoutInMinutes: 30
+    env:
+      RENOVATE_PLATFORM: azure
+      RENOVATE_ENDPOINT: $(System.CollectionUri)
+      RENOVATE_TOKEN: $(System.AccessToken)
+      RENOVATE_REPOSITORIES: $(System.TeamProject)/$(Build.Repository.Name)
+      GITHUB_COM_TOKEN: $(GITHUB_COM_TOKEN)
+      LOG_LEVEL: info

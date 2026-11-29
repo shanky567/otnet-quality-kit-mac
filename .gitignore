@@ -1,0 +1,28 @@
+# Build output
+bin/
+obj/
+node_modules/
+TestResults/
+*.user
+.vs/
+
+# Local tooling output
+.pr-check/
+StrykerOutput/
+coverage*.xml
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!example.tfvars
+crash.log
+
+# Secrets / local settings
+.env
+appsettings.Development.json
+appsettings.Local.json
+
+# AI context (rebuilt locally; do not commit)
+graphify-out/cache/

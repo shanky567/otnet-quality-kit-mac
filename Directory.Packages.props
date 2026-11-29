@@ -1,0 +1,43 @@
+<!--
+  Directory.Packages.props — ONE place for every NuGet version (Central Package Management).
+  Projects write  <PackageReference Include="X" />  with no version.
+
+  Versions marked "*" float to the newest STABLE release the first time you restore;
+  the exact result is then frozen in packages.lock.json (commit it!). Renovate keeps them fresh.
+  Replace "*" with exact versions if your policy requires it.
+
+  Note: only SDK-style projects use this. Legacy .NET Framework projects with packages.config
+  keep their own versions (consider migrating them with `upgrade-assistant`).
+-->
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup Label="Analyzers (all projects)">
+    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="*" />
+    <PackageVersion Include="SonarAnalyzer.CSharp" Version="*" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="*" />
+    <PackageVersion Include="Roslynator.Analyzers" Version="*" />
+  </ItemGroup>
+
+  <ItemGroup Label="Testing">
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="*" />
+    <PackageVersion Include="xunit.v3" Version="*" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="*" />
+    <PackageVersion Include="NSubstitute" Version="*" />
+    <PackageVersion Include="AwesomeAssertions" Version="*" />
+    <PackageVersion Include="coverlet.collector" Version="*" />
+    <PackageVersion Include="Testcontainers.MsSql" Version="*" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="*" />
+  </ItemGroup>
+
+  <ItemGroup Label="Application packages">
+    <!-- Add your app's packages here, e.g.
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.*" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="*" />
+    -->
+  </ItemGroup>
+</Project>

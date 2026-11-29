@@ -1,0 +1,27 @@
+P:System.DateTime.Now;Use DateTime.UtcNow or inject TimeProvider (testable, no time-zone bugs)
+P:System.DateTime.Today;Use TimeProvider.GetLocalNow().Date or DateTime.UtcNow.Date
+P:System.DateTimeOffset.Now;Use TimeProvider.GetUtcNow()
+M:System.Threading.Thread.Sleep(System.Int32);Use await Task.Delay(..., cancellationToken)
+M:System.Threading.Thread.Sleep(System.TimeSpan);Use await Task.Delay(..., cancellationToken)
+P:System.Threading.Tasks.Task`1.Result;Sync-over-async deadlocks - use await
+M:System.Threading.Tasks.Task.Wait;Sync-over-async deadlocks - use await
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[]);Use await Task.WhenAll
+M:System.Runtime.CompilerServices.TaskAwaiter`1.GetResult;Sync-over-async - use await
+M:System.Console.WriteLine;Use ILogger<T>
+M:System.Console.Write;Use ILogger<T>
+M:System.Diagnostics.Debug.WriteLine;Use ILogger<T>
+M:System.GC.Collect;Never force garbage collection
+M:System.Environment.Exit(System.Int32);Let the host shut down gracefully
+T:System.Net.WebClient;Use IHttpClientFactory
+T:System.Net.HttpWebRequest;Use IHttpClientFactory
+M:System.Net.Http.HttpClient.#ctor;Use IHttpClientFactory (avoids socket exhaustion)
+T:System.Data.SqlClient.SqlConnection;Use Microsoft.Data.SqlClient
+T:System.Data.SqlClient.SqlCommand;Use Microsoft.Data.SqlClient
+M:System.Guid.#ctor(System.String);Use Guid.TryParse - validate input
+M:System.Int32.Parse(System.String);Use int.TryParse - validate input
+M:System.String.ToLower;Use ToLowerInvariant() or StringComparison.OrdinalIgnoreCase
+M:System.String.ToUpper;Use ToUpperInvariant() or StringComparison.OrdinalIgnoreCase
+M:System.Random.#ctor;Use Random.Shared (or RandomNumberGenerator for security)
+T:System.Security.Cryptography.MD5;Insecure hash - use SHA256
+T:System.Security.Cryptography.SHA1;Insecure hash - use SHA256
+T:System.Runtime.Serialization.Formatters.Binary.BinaryFormatter;Insecure - use System.Text.Json

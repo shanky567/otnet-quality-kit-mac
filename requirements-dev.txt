@@ -1,0 +1,4 @@
+# Python-based dev tools (installed by tools/bootstrap). Lower bounds only;
+# exact versions are frozen into requirements-dev.lock by bootstrap and kept fresh by Renovate.
+sqlfluff>=3.0
+diff-cover>=9.0

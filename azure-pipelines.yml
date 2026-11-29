@@ -1,0 +1,317 @@
+# azure-pipelines.yml — PR validation (server-side gate) + main build + infra deploy.
+#
+# ONE-TIME SETUP IN AZURE DEVOPS  (Repos → Branches → main → Branch policies):
+#   ✔ Require minimum reviewers (1–2), "Reset votes when new changes are pushed"
+#   ✔ Check for linked work items: Required
+#   ✔ Check for comment resolution: Required
+#   ✔ Build validation → this pipeline: Required, expire on main update
+#   ✔ Limit merge types → Squash
+#   Also: Project settings → Repositories → main → deny "Force push" and "Bypass policies".
+#
+# Library → Variable group "infra-secrets" (link to Key Vault): ARM_CLIENT_ID, ARM_TENANT_ID,
+#   ARM_SUBSCRIPTION_ID (+ ARM_CLIENT_SECRET, or better: workload identity service connection).
+# Extensions (optional): "Mutation Report Publisher" (Stryker HTML in build summary).
+
+trigger:
+  branches: { include: [main] }
+  paths: { exclude: ["**/*.md"] }      # docs-only changes on main don't rebuild
+
+pr:
+  branches: { include: [main, develop] }
+
+schedules:
+  - cron: "30 20 * * 0"                # Sun 20:30 UTC (Mon 02:00 IST): full mutation run
+    displayName: Weekly deep quality run
+    branches: { include: [main] }
+    always: true
+
+variables:
+  buildConfiguration: Release
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
+  npm_config_cache: $(Pipeline.Workspace)/.npm
+  tfDir: infra
+  totalCoverageMin: 80     # whole codebase floor
+  newCodeCoverageMin: 90   # lines changed in THIS PR
+  isScheduled: $[eq(variables['Build.Reason'], 'Schedule')]
+  isPR: $[eq(variables['Build.Reason'], 'PullRequest')]
+
+stages:
+  # ===========================================================================
+  # STAGE 1 — Validate (parallel jobs). This is the gate a PR must pass.
+  # ===========================================================================
+  - stage: Validate
+    jobs:
+      # ----- The quality system checks itself first (hooks, scripts, configs) -----
+      - job: selftest
+        displayName: Self-test quality tooling
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 10
+        steps:
+          - script: bash tools/selftest.sh
+            displayName: Run tools/selftest.sh
+
+      - job: dotnet
+        displayName: C# — build, analyzers, tests, coverage
+        pool:
+          vmImage: ubuntu-latest    # .NET 10 builds anywhere; Linux agents are fastest. (CI OS is independent of your laptop OS)
+        timeoutInMinutes: 45
+        steps:
+          - checkout: self
+            fetchDepth: 0            # diff-cover & stryker --since need history
+
+          - pwsh: |
+              $t = "$(System.PullRequest.TargetBranch)" -replace '^refs/heads/',''
+              if (-not $t -or $t -like '*System.PullRequest*') { $t = 'main' }
+              git fetch origin $t --quiet
+              Write-Host "##vso[task.setvariable variable=prTarget]origin/$t"
+            displayName: Resolve PR target branch
+
+          - task: UseDotNet@2
+            displayName: .NET SDK from global.json
+            inputs: { useGlobalJson: true }
+
+          - task: Cache@2
+            displayName: Cache NuGet (keyed on lock files)
+            inputs:
+              key: 'nuget | "$(Agent.OS)" | **/packages.lock.json,!**/bin/**,!**/obj/**'
+              restoreKeys: 'nuget | "$(Agent.OS)"'
+              path: $(NUGET_PACKAGES)
+
+          - script: dotnet restore --locked-mode
+            displayName: Restore (locked — fails if lock files are stale)
+            retryCountOnTaskFailure: 2
+
+          - script: dotnet tool restore
+            displayName: Restore pinned dotnet tools
+
+          - script: dotnet format --verify-no-changes --no-restore
+            displayName: Format & code-style
+
+          - script: dotnet build --no-restore -c $(buildConfiguration)
+            displayName: Build (warnings = errors, analyzers, banned APIs)
+
+          - script: >
+              dotnet test --no-build -c $(buildConfiguration)
+              --logger trx --collect:"XPlat Code Coverage"
+              --results-directory $(Agent.TempDirectory)/TestResults
+              -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile="**/Migrations/*.cs"
+            displayName: Tests + coverage
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: $(Agent.TempDirectory)/TestResults/**/*.trx
+              failTaskOnFailedTests: true
+
+          - task: PublishCodeCoverageResults@2
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: $(Agent.TempDirectory)/TestResults/**/coverage.cobertura.xml
+
+          - pwsh: |
+              $files = Get-ChildItem "$(Agent.TempDirectory)/TestResults" -Recurse -Filter coverage.cobertura.xml
+              if (-not $files) { Write-Error "No coverage report found"; exit 1 }
+              $valid = 0; $covered = 0
+              foreach ($f in $files) { $x = [xml](Get-Content $f.FullName); $valid += [int]$x.coverage.'lines-valid'; $covered += [int]$x.coverage.'lines-covered' }
+              $pct = if ($valid) { [math]::Round(100 * $covered / $valid, 1) } else { 0 }
+              Write-Host "Total line coverage: $pct% (min $(totalCoverageMin)%)"
+              if ($pct -lt $(totalCoverageMin)) { Write-Error "Total coverage below threshold"; exit 1 }
+            displayName: Gate — total coverage
+
+          - pwsh: |
+              pip install --quiet diff-cover
+              $reports = (Get-ChildItem "$(Agent.TempDirectory)/TestResults" -Recurse -Filter coverage.cobertura.xml).FullName
+              diff-cover @reports --compare-branch=$(prTarget) --fail-under=$(newCodeCoverageMin) --markdown-report "$(Agent.TempDirectory)/diff-coverage.md"
+              $rc = $LASTEXITCODE
+              Get-Content "$(Agent.TempDirectory)/diff-coverage.md" | Write-Host
+              exit $rc
+            displayName: Gate — new-code coverage (diff-cover)
+            condition: and(succeeded(), eq(variables.isPR, true))
+            retryCountOnTaskFailure: 1
+
+          - script: dotnet tool run dotnet-stryker --since:$(prTarget) --config-file stryker-config.json
+            displayName: Gate — mutation testing on changed code (are the tests real?)
+            condition: and(succeeded(), eq(variables.isPR, true))
+            timeoutInMinutes: 30
+
+          - script: dotnet list package --vulnerable --include-transitive
+            displayName: Vulnerable packages
+
+      - job: javascript
+        displayName: JS — lint, format, spelling, tests
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 15
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSource: fromFile, versionFilePath: .nvmrc }
+          - task: Cache@2
+            inputs:
+              key: 'npm | "$(Agent.OS)" | package-lock.json'
+              path: $(npm_config_cache)
+          - script: npm ci --no-audit --no-fund
+            retryCountOnTaskFailure: 2
+          - script: npm run lint
+          - script: npm run format:check
+          - script: npm run spell
+          - script: npm run md
+          - script: npm test
+          - script: npm audit --audit-level=high --omit=dev
+
+      - job: sql
+        displayName: SQL lint
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 10
+        steps:
+          - task: UsePythonVersion@0
+            inputs: { versionSpec: "3.12" }
+          - script: pip install --quiet -r requirements-dev.txt && sqlfluff lint .
+            retryCountOnTaskFailure: 1
+
+      - job: terraform
+        displayName: Terraform — fmt, validate, lint, test, security
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 20
+        steps:
+          - script: |
+              set -e
+              TF_VERSION=$(cat .terraform-version)
+              curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip" -o tf.zip
+              unzip -oq tf.zip -d "$(Agent.ToolsDirectory)/tf" && echo "##vso[task.prependpath]$(Agent.ToolsDirectory)/tf"
+              curl -fsSL https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+            displayName: Install pinned Terraform (.terraform-version) + tflint
+            retryCountOnTaskFailure: 2
+          - script: |
+              set -e
+              terraform version
+              terraform fmt -check -recursive
+              terraform init -backend=false -input=false
+              terraform validate
+              tflint --init && tflint --recursive
+              if ls tests/*.tftest.hcl >/dev/null 2>&1; then terraform test; fi
+            workingDirectory: $(tfDir)
+            displayName: fmt / validate / tflint / terraform test
+          - script: docker run --rm -v "$(pwd):/src" aquasec/trivy:latest config --exit-code 1 --severity HIGH,CRITICAL /src
+            workingDirectory: $(tfDir)
+            displayName: Trivy IaC security scan
+            retryCountOnTaskFailure: 1
+
+      - job: secrets
+        displayName: Secret scan (full history)
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 10
+        steps:
+          - checkout: self
+            fetchDepth: 0
+          - script: docker run --rm -v "$(Build.SourcesDirectory):/repo" zricethezav/gitleaks:latest detect --source /repo --no-banner --redact
+            retryCountOnTaskFailure: 1
+
+      - job: prcheck
+        displayName: Same strict PR self-check developers run locally
+        condition: eq(variables.isPR, true)
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 15
+        steps:
+          - checkout: self
+            fetchDepth: 0
+          - script: |
+              git fetch origin "$(System.PullRequest.TargetBranch)" --quiet
+              BASE="origin/${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}" SKIP_BUILD=1 bash tools/pr-check.sh --no-ai
+            displayName: tools/pr-check.sh (deterministic part)
+
+  # ===========================================================================
+  # STAGE 2 — Weekly deep run (full mutation testing over everything)
+  # ===========================================================================
+  - stage: Deep
+    dependsOn: Validate
+    condition: and(succeeded(), eq(variables.isScheduled, true))
+    jobs:
+      - job: mutation_full
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 180
+        steps:
+          - task: UseDotNet@2
+            inputs: { useGlobalJson: true }
+          - script: dotnet tool restore && dotnet tool run dotnet-stryker --config-file stryker-config.json
+            displayName: Full mutation run
+          - publish: StrykerOutput
+            artifact: mutation-report
+            condition: always()
+
+  # ===========================================================================
+  # STAGE 3 — Terraform plan (PRs + main). Plan output published for review.
+  # ===========================================================================
+  - stage: Plan
+    dependsOn: Validate
+    condition: and(succeeded(), ne(variables.isScheduled, true))
+    jobs:
+      - job: plan
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 20
+        variables: [{ group: infra-secrets }]
+        steps:
+          - script: |
+              set -e
+              TF_VERSION=$(cat .terraform-version)
+              curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip" -o tf.zip
+              unzip -oq tf.zip -d "$(Agent.ToolsDirectory)/tf" && echo "##vso[task.prependpath]$(Agent.ToolsDirectory)/tf"
+            retryCountOnTaskFailure: 2
+          - script: |
+              set -e
+              terraform init -input=false
+              terraform plan -input=false -lock-timeout=5m -out=tfplan -detailed-exitcode || rc=$?
+              terraform show -no-color tfplan > plan.txt
+              if grep -qE '# .* (must be replaced|will be destroyed)' plan.txt; then
+                echo "##vso[task.logissue type=warning]Plan DESTROYS or REPLACES resources — review carefully"
+              fi
+              [ "${rc:-0}" = "1" ] && exit 1 || exit 0
+            workingDirectory: $(tfDir)
+            env:
+              ARM_CLIENT_ID: $(ARM_CLIENT_ID)
+              ARM_CLIENT_SECRET: $(ARM_CLIENT_SECRET)
+              ARM_TENANT_ID: $(ARM_TENANT_ID)
+              ARM_SUBSCRIPTION_ID: $(ARM_SUBSCRIPTION_ID)
+            displayName: terraform plan
+          - publish: $(tfDir)/tfplan
+            artifact: tfplan
+          - publish: $(tfDir)/plan.txt
+            artifact: plan-readable
+
+  # ===========================================================================
+  # STAGE 4 — Apply (main only, manual approval on the "production" environment)
+  # ===========================================================================
+  - stage: Apply
+    dependsOn: Plan
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables.isScheduled, true))
+    jobs:
+      - deployment: apply
+        environment: production          # add Approvals and checks on this environment
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 60
+        variables: [{ group: infra-secrets }]
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - download: current
+                  artifact: tfplan
+                - script: |
+                    set -e
+                    TF_VERSION=$(cat .terraform-version)
+                    curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip" -o tf.zip
+                    unzip -oq tf.zip -d "$(Agent.ToolsDirectory)/tf" && echo "##vso[task.prependpath]$(Agent.ToolsDirectory)/tf"
+                  retryCountOnTaskFailure: 2
+                - script: |
+                    set -e
+                    terraform init -input=false
+                    terraform apply -input=false -lock-timeout=5m $(Pipeline.Workspace)/tfplan/tfplan
+                  workingDirectory: $(tfDir)
+                  env:
+                    ARM_CLIENT_ID: $(ARM_CLIENT_ID)
+                    ARM_CLIENT_SECRET: $(ARM_CLIENT_SECRET)
+                    ARM_TENANT_ID: $(ARM_TENANT_ID)
+                    ARM_SUBSCRIPTION_ID: $(ARM_SUBSCRIPTION_ID)
+                  displayName: terraform apply (approved plan only)

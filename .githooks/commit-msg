@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# COMMIT-MSG: enforce a readable, consistent commit message.
+# Format:  type(scope): short summary #1234
+#   type  = feat | fix | refactor | test | docs | chore | perf | build | ci | infra | db
+#   #1234 = Azure DevOps work item (links the commit to the board)
+# Examples:
+#   feat(orders): add CSV export #4521
+#   fix: null reference on empty cart #4530
+source "$(dirname "$0")/_common.sh"
+
+msg_file="$1"
+subject=$(head -n1 "$msg_file")
+
+# Allow git's auto-generated messages
+[[ "$subject" =~ ^(Merge|Revert|fixup!|squash!) ]] && exit 0
+
+pattern='^(feat|fix|refactor|test|docs|chore|perf|build|ci|infra|db)(\([a-z0-9._-]+\))?!?: .{5,}'
+if ! [[ "$subject" =~ $pattern ]]; then
+  fail "Bad commit message: \"$subject\"
+  Use:  type(scope): summary #WorkItem
+  e.g.  fix(cart): handle empty cart #4530"
+fi
+
+(( ${#subject} > 100 )) && fail "Subject line is ${#subject} chars; keep it under 100."
+
+# Require an Azure DevOps work item link (set REQUIRE_WORK_ITEM=0 to turn off locally)
+if [[ "${REQUIRE_WORK_ITEM:-1}" == "1" ]] && ! grep -qE '(#|AB#)[0-9]+' "$msg_file"; then
+  # Try to take the work item from the branch name, e.g. feature/4530-empty-cart
+  branch=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
+  if [[ "$branch" =~ ([0-9]{3,}) ]]; then
+    echo "" >>"$msg_file"; echo "#${BASH_REMATCH[1]}" >>"$msg_file"
+    warn "Added work item #${BASH_REMATCH[1]} from branch name."
+  else
+    fail "Link an Azure DevOps work item: add #1234 to the message (or put the ID in the branch name)."
+  fi
+fi
+exit 0

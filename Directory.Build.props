@@ -1,0 +1,64 @@
+<!--
+  Directory.Build.props — put at the solution root. Applies to EVERY project below it.
+  Layers of protection, in order: compiler (nullable) → analyzers → banned APIs → lock files.
+-->
+<Project>
+  <PropertyGroup>
+    <!-- ===== Language & null safety ===== -->
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- ===== Warnings are bugs ===== -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>CS0618</WarningsNotAsErrors> <!-- [Obsolete] stays visible, not blocking -->
+    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
+
+    <!-- ===== Analyzers ===== -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <!-- XML docs: generated so <param>/<returns> mismatches (CS1572/CS1573) fail the build,
+         but we don't force docs on every member -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <!-- ===== Reproducible builds (future-proof) ===== -->
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(TF_BUILD)' == 'True' OR '$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- Lock exact package versions (incl. transitive) in packages.lock.json; CI refuses to drift -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(ContinuousIntegrationBuild)' == 'true'">true</RestoreLockedMode>
+    <!-- Warn about vulnerable packages on every restore -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>moderate</NuGetAuditLevel>
+
+    <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.Tests'))">true</IsTestProject>
+  </PropertyGroup>
+
+  <!-- ===== Analyzer packages for every project (versions in Directory.Packages.props) ===== -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <PackageReference Include="SonarAnalyzer.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" />
+    <PackageReference Include="Roslynator.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Banned APIs list shared by all projects -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+
+  <!-- ===== Standard test stack (opt-in: set <UseStandardTestStack>true</UseStandardTestStack>
+       here or in a test project's Directory.Build.props; xunit v3 test projects need OutputType Exe) ===== -->
+  <ItemGroup Condition="'$(IsTestProject)' == 'true' AND '$(UseStandardTestStack)' == 'true'">
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

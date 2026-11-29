@@ -1,0 +1,8 @@
+// markdownlint rules for README / docs (npx markdownlint-cli2 "**/*.md")
+{
+  "default": true,
+  "MD013": false,          // line length — prose wraps naturally
+  "MD033": false,          // allow inline HTML (badges, <details>)
+  "MD060": false,          // table pipe spacing — purely cosmetic
+  "MD041": true            // file must start with a top-level heading
+}

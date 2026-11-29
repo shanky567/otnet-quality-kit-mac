@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# PRE-COMMIT: fast checks on STAGED files only. Runs before every commit.
+# Skip in an emergency:  git commit --no-verify   (CI will still catch it)
+set -uo pipefail
+source "$(dirname "$0")/_common.sh"
+
+# 1. Never commit directly to protected branches
+branch=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
+if [[ "$branch" =~ ^(main|master|develop|release/.*)$ ]]; then
+  fail "Direct commits to '$branch' are not allowed. Create a feature branch: git checkout -b feature/<name>"
+fi
+
+staged() { git diff --cached --name-only --diff-filter=ACMR | grep -E "$1" || true; }
+
+# 2. Secrets & big files
+if has gitleaks; then
+  step "Scanning for secrets (gitleaks)"
+  gitleaks protect --staged --no-banner --redact || fail "Possible secret found. Move it to Key Vault / user-secrets / pipeline variables."
+else
+  step "Scanning for secrets (basic)"
+  if git diff --cached -U0 | grep -E '^\+' | grep -iE '(password|pwd|secret|apikey|api_key|accountkey|connectionstring)\s*[=:]\s*["'\''][^"'\'' ]{4,}' >/dev/null; then
+    fail "Looks like a hard-coded password/key/connection string. Use configuration or Key Vault."
+  fi
+fi
+for f in $(git diff --cached --name-only --diff-filter=A); do
+  [[ -f "$f" && $(wc -c <"$f") -gt 1048576 ]] && fail "$f is larger than 1 MB. Don't commit binaries."
+done
+staged '(^|/)(appsettings\.(Development|Local)\.json|.*\.tfstate(\.backup)?|.*\.tfvars|\.env)$' | grep . >/dev/null \
+  && fail "Local settings / tfstate / tfvars / .env must not be committed."
+
+# 3. Leftover debug code
+if git diff --cached -U0 -- '*.js' | grep -E '^\+.*\b(debugger;|console\.log\()' >/dev/null; then
+  fail "Remove debugger; / console.log() from staged JS."
+fi
+
+# 4. C#
+cs=$(staged '\.cs$')
+if [[ -n "$cs" ]] && has dotnet; then
+  step "dotnet format (staged C#)"
+  # shellcheck disable=SC2086
+  dotnet format --verify-no-changes --include $cs >/dev/null 2>&1 \
+    || fail "C# formatting/analyzer issues. Run: dotnet format   then re-stage."
+fi
+
+# 5. JavaScript
+js=$(staged '\.js$' | grep -vE '(\.min\.js$|/lib/|/vendor/)' || true)
+if [[ -n "$js" ]] && has npx; then
+  step "eslint + prettier (staged JS)"
+  # shellcheck disable=SC2086
+  npx --no-install eslint --max-warnings=0 $js || fail "ESLint errors. Run: npx eslint --fix <file>"
+  # shellcheck disable=SC2086
+  npx --no-install prettier --check $js >/dev/null || fail "Not formatted. Run: npx prettier --write <file>"
+fi
+
+# 6. SQL
+sql=$(staged '\.sql$')
+if [[ -n "$sql" ]] && has sqlfluff; then
+  step "sqlfluff (staged SQL)"
+  # shellcheck disable=SC2086
+  sqlfluff lint $sql || fail "SQL lint errors. Run: sqlfluff fix <file>"
+fi
+
+# 7. Terraform
+tf=$(staged '\.tf$')
+if [[ -n "$tf" ]] && has terraform; then
+  step "terraform fmt (staged TF)"
+  # shellcheck disable=SC2086
+  terraform fmt -check $tf || fail "Terraform not formatted. Run: terraform fmt -recursive"
+fi
+
+ok "pre-commit passed"
