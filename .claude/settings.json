@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "dotnet run --file tools/PrCheck.cs -- agent-guard",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

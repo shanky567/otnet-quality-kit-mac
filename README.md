@@ -7,14 +7,15 @@ NuGet packages and markdown.
 
 - Strict compiler, analyzers and banned APIs on every build
 - Git pre/post hooks via Husky.Net, running one C# checker (`tools/PrCheck.cs`)
-- AI workflows as markdown: `AGENTS.md`, Copilot skills, a read-only reviewer agent
+- AI workflows as markdown: `AGENTS.md`, skills, a read-only reviewer agent, for Copilot and Claude Code
 - Azure DevOps gate: coverage on new code, mutation testing, security scans, Terraform plan approval
 
 ## Start here
 
-1. [SETUP.md](SETUP.md): install into your repositories and Azure DevOps
-2. [CODING-STANDARDS.md](CODING-STANDARDS.md): the rules for humans
-3. [docs/AI-USAGE.md](docs/AI-USAGE.md): good AI help with fewer tokens
+1. [docs/ADD-TO-ONE-REPO.md](docs/ADD-TO-ONE-REPO.md): add it to one existing repo, step by step (including Claude Code)
+2. [SETUP.md](SETUP.md): install into your repositories and Azure DevOps
+3. [CODING-STANDARDS.md](CODING-STANDARDS.md): the rules for humans
+4. [docs/AI-USAGE.md](docs/AI-USAGE.md): good AI help with fewer tokens
 
 ## Verify
 

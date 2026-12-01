@@ -28,6 +28,8 @@ the pipeline fails instead of silently letting bad code through.
 
 ## Install into a repository
 
+First time? Follow [docs/ADD-TO-ONE-REPO.md](docs/ADD-TO-ONE-REPO.md), which also sets up Claude Code.
+
 1. Copy this kit's files to the repo root (next to the `.sln`). Merge, don't overwrite, any
    existing `.gitignore` / `.editorconfig`.
 2. Put Terraform in `infra/` (or change `tfDir` in `azure-pipelines.yml`).

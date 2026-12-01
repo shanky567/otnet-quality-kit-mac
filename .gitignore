@@ -29,3 +29,6 @@ appsettings.Local.json
 
 # Optional local AI code graph
 graphify-out/
+
+# Claude Code personal settings
+.claude/settings.local.json

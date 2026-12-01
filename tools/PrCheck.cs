@@ -353,7 +353,8 @@ static class Checks
         return r.Finish(".pr-check/report.md");
     }
 
-    // ----- agent-guard: Copilot preToolUse hook ----------------------------------------------
+    // ----- agent-guard: Copilot preToolUse + Claude Code PreToolUse hook ---------------------
+    // Copilot reads the JSON on stdout; Claude Code blocks on exit code 2 and shows stderr.
     static readonly Regex AgentProtectedFile = new(
         @"(^|[\\/""'\s])(\.env|appsettings\.(Development|Local|Production)\.json|secrets\.json|[\w.-]+\.tfstate|[\w.-]+\.tfvars|id_rsa|[\w.-]+\.(pfx|pem|key))([""'\s,}]|$)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -366,6 +367,7 @@ static class Checks
         var (deny, reason) = AgentDecision(input);
         if (!deny) return 0;
         Console.WriteLine($"{{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"{JsonEncodedText.Encode(reason)}\"}}");
+        Console.Error.WriteLine(reason);
         return 2;
     }
 
@@ -580,6 +582,9 @@ static class SelfTest
         Expect(!Checks.AgentDecision("""{"toolName":"edit","toolArgs":{"path":"src/OrderService.cs"}}""").Deny, "allows normal edits");
         Expect(!Checks.AgentDecision("""{"toolName":"bash","toolArgs":{"command":"dotnet test"}}""").Deny, "allows dotnet test");
         Expect(!Checks.AgentDecision("not json at all").Deny, "unknown input does not block work");
+        Expect(Checks.AgentDecision("""{"tool_name":"Edit","tool_input":{"file_path":"/repo/.env"}}""").Deny, "blocks Claude Code editing .env");
+        Expect(Checks.AgentDecision("""{"tool_name":"Bash","tool_input":{"command":"terraform apply"}}""").Deny, "blocks Claude Code terraform apply");
+        Expect(!Checks.AgentDecision("""{"tool_name":"Write","tool_input":{"file_path":"/repo/src/OrderService.cs"}}""").Deny, "allows Claude Code normal writes");
 
         Out.Step("Diff parsing");
         const string sample = "diff --git a/x.cs b/x.cs\n--- a/x.cs\n+++ b/x.cs\n@@ -10,2 +10,3 @@\n-old\n+new1\n+new2\n@@ -0,0 +20,1 @@\n+added\n";
